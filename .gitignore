@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Generated synthetic datasets
+data/raw/*.csv
+# macOS system files
+.DS_Store
+
+# Generated datasets
+data/raw/
+
+# Temporary screenshots
+/Screenshot*.png

@@ -81,3 +81,60 @@ Apache License 2.0
 ### Day 1 — Application Foundation
 
 ![Day 1 Dashboard](docs/milestones/day-01/dashboard.png)
+
+## Day 2 — Synthetic Data Generation Studio
+
+### Implemented Features
+
+- Configurable synthetic e-commerce data generation
+- Customer, product, and order datasets
+- Primary and foreign key relationships
+- Automated data quality validation
+- Raw CSV data persistence
+- Interactive dataset explorer
+- Business analytics dashboard
+- CSV dataset downloads
+- Automated positive and negative testing
+- Maximum-volume testing
+
+### Performance Benchmark
+
+| Metric | Result |
+|---|---:|
+| Maximum customers | 10,000 |
+| Maximum products | 2,000 |
+| Maximum orders | 100,000 |
+| Total records | 112,000 |
+| Automated tests | 13 |
+| Test pass rate | 100% |
+| Maximum-volume test | 1.06 seconds |
+| Total test execution | 1.78 seconds |
+
+Benchmarks recorded locally on a MacBook Air using Python 3.13.17.
+
+### Visual Milestones
+
+#### Data Generation Studio
+![Data Generation](docs/milestones/day-02/01-data-generation.png)
+
+#### Data Quality Validation
+![Data Quality](docs/milestones/day-02/02-data-quality.png)
+
+#### Business Analytics
+![Business Analytics](docs/milestones/day-02/03-business-analytics.png)
+
+#### Automated Testing
+![Automated Tests](docs/milestones/day-02/04-automated-tests.png)
+
+### Run Automated Tests
+
+```bash
+python -m pytest tests/ -v
+```
+
+### Known Limitations
+
+- Synthetic data generation is not yet reproducible using a fixed seed.
+- CSV storage overwrites previously generated datasets.
+- Maximum-volume benchmarking covers backend processing only.
+- CSV persistence tests do not directly exercise save_datasets().
