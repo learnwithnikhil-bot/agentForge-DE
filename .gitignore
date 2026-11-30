@@ -232,3 +232,9 @@ data/raw/
 
 # Temporary screenshots
 /Screenshot*.png
+
+# Quarantined datasets
+data/quarantine/
+
+# Generated ingestion metadata
+data/metadata/

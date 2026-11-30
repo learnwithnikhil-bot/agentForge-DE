@@ -2,6 +2,15 @@ import streamlit as st
 import pandas as pd
 import sys
 import platform
+from ingestion.ingestion_engine import (
+    discover_csv_files,
+    ingest_file
+)
+
+from ingestion.ingestion_history import (
+    save_ingestion_run,
+    get_ingestion_history
+)
 
 from generators.data_generator import (
     generate_customers,
@@ -20,7 +29,7 @@ st.set_page_config(
 
 # Sidebar
 st.sidebar.title("⚡ AgentForge DE")
-st.sidebar.caption("Version 0.0.1")
+st.sidebar.caption("Version 0.0.3")
 
 page = st.sidebar.radio(
     "Navigation",
@@ -495,7 +504,7 @@ elif page == "Data Generation Studio":
             )
 
         st.divider()
-        
+
         # Storage information
         st.header("Raw Data Storage")
 
@@ -516,6 +525,239 @@ elif page == "Data Generation Studio":
                 "validation failed."
             )
 
+elif page == "Data Pipelines":
+
+    st.title("🚀 Data Ingestion Engine")
+
+    st.caption(
+        "Batch processing, schema validation, "
+        "data quarantine and execution monitoring"
+    )
+
+    st.divider()
+
+    st.header("Pipeline Configuration")
+
+    csv_files = discover_csv_files()
+
+    datasets = {
+        file.stem: file
+        for file in csv_files
+    }
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        selected_datasets = st.multiselect(
+            "Select Datasets",
+            options=list(datasets.keys()),
+            default=list(datasets.keys())
+        )
+
+    with col2:
+        batch_size = st.select_slider(
+            "Batch Size",
+            options=[100, 500, 1000, 2000, 5000],
+            value=1000
+        )
+
+    if st.button(
+        "🚀 Execute Ingestion Pipeline",
+        type="primary",
+        disabled=not selected_datasets
+    ):
+
+        results = []
+
+        progress = st.progress(0)
+
+        for index, dataset in enumerate(selected_datasets):
+
+            try:
+                result = ingest_file(
+                    datasets[dataset],
+                    batch_size=batch_size
+                )
+
+                if "run_id" in result:
+                    save_ingestion_run(result)
+
+                results.append(result)
+
+            except Exception as error:
+
+                results.append({
+                    "dataset": dataset,
+                    "status": "FAILED",
+                    "error": str(error)
+                })
+
+            progress.progress(
+                (index + 1) / len(selected_datasets)
+            )
+
+        st.session_state["ingestion_results"] = results
+
+    results = st.session_state.get(
+        "ingestion_results", []
+    )
+
+    if results:
+
+        st.divider()
+
+        st.header("Latest Execution Results")
+
+        total = sum(
+            result.get("total_records", 0)
+            for result in results
+        )
+
+        accepted = sum(
+            result.get("accepted_records", 0)
+            for result in results
+        )
+
+        rejected = sum(
+            result.get("rejected_records", 0)
+            for result in results
+        )
+
+        acceptance_rate = (
+            accepted / total * 100
+            if total else 0
+        )
+
+        col1, col2, col3, col4 = st.columns(4)
+
+        col1.metric("Processed Records", f"{total:,}")
+        col2.metric("Accepted Records", f"{accepted:,}")
+        col3.metric("Rejected Records", f"{rejected:,}")
+        col4.metric("Acceptance Rate", f"{acceptance_rate:.2f}%")
+
+        st.subheader("Dataset Execution Status")
+
+        for result in results:
+
+            dataset = result["dataset"]
+            status = result["status"]
+
+            if status == "SUCCESS":
+                st.success(f"{dataset.upper()} — SUCCESS")
+
+            elif status == "PARTIAL_SUCCESS":
+                st.warning(f"{dataset.upper()} — PARTIAL SUCCESS")
+
+            else:
+                st.error(f"{dataset.upper()} — FAILED")
+
+        results_df = pd.DataFrame(results)
+
+        st.dataframe(
+            results_df,
+            hide_index=True,
+            use_container_width=True
+        )
+
+        st.divider()
+
+        st.header("Execution Analytics")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            st.subheader("Accepted vs Rejected")
+
+            if {
+                "accepted_records",
+                "rejected_records"
+            }.issubset(results_df.columns):
+
+                st.bar_chart(
+                    results_df.set_index("dataset")[
+                        ["accepted_records", "rejected_records"]
+                    ].fillna(0)
+                )
+
+        with col2:
+
+            st.subheader("Processing Throughput")
+
+            if "throughput_records_per_second" in results_df:
+
+                st.bar_chart(
+                    results_df.set_index("dataset")[
+                        "throughput_records_per_second"
+                    ].fillna(0)
+                )
+
+        st.subheader("Quarantine Explorer")
+
+        quarantine_found = False
+
+        for result in results:
+
+            quarantine_file = result.get("quarantine_file")
+
+            if quarantine_file:
+
+                quarantine_found = True
+
+                with st.expander(
+                    f"Rejected Records — {result['dataset']}"
+                ):
+
+                    rejected_df = pd.read_csv(quarantine_file)
+
+                    st.dataframe(
+                        rejected_df,
+                        hide_index=True
+                    )
+
+                    st.download_button(
+                        "Download Rejected Records",
+                        rejected_df.to_csv(index=False),
+                        file_name=f"{result['dataset']}_rejected.csv",
+                        mime="text/csv",
+                        key=result["run_id"]
+                    )
+
+        if not quarantine_found:
+            st.success("No quarantined records in this execution.")
+
+    st.divider()
+
+    st.header("Persistent Execution History")
+
+    history = get_ingestion_history()
+
+    if history:
+
+        history_df = pd.DataFrame(history)
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric("Historical Executions", len(history_df))
+
+        col2.metric(
+            "Successful Executions",
+            int((history_df["status"] == "SUCCESS").sum())
+        )
+
+        col3.metric(
+            "Partial or Failed Executions",
+            int((history_df["status"] != "SUCCESS").sum())
+        )
+
+        st.dataframe(
+            history_df,
+            hide_index=True,
+            use_container_width=True
+        )
+
+    else:
+        st.info("No execution history available.")
 
 # Other modules
 else:
